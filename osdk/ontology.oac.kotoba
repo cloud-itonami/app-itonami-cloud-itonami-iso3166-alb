@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-alb
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.albmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-alb")
+  (:iri-base "https://itonami.cloud/ns/alb-market-entry-compliance#")
+
+  (class :alb-market-entry-compliance/OperatorEntity
+    (:extends [:kotoba/Resource])
+    (:implements [:alb-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :alb-market-entry-compliance/entityId)
+    (:required [:alb-market-entry-compliance/entityId :alb-market-entry-compliance/legalForm :alb-market-entry-compliance/registrationDate :alb-market-entry-compliance/isForeignOwned :alb-market-entry-compliance/annualRevenueAlb :alb-market-entry-compliance/phaseId])
+    (:invariant "An OperatorEntity must have a valid legalForm and registrationDate before any GovernorPhase can be initiated.")
+    (:meaning "governor"))
+
+  (class :alb-market-entry-compliance/ProcurementNotice
+    (:extends [:kotoba/Resource])
+    (:implements [:alb-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :alb-market-entry-compliance/noticeId)
+    (:required [:alb-market-entry-compliance/noticeId :alb-market-entry-compliance/cpvCode :alb-market-entry-compliance/publicationDate :alb-market-entry-compliance/deadlineDate :alb-market-entry-compliance/estimatedValueAlb :alb-market-entry-compliance/isUrgentProcedure :alb-market-entry-compliance/entityId])
+    (:invariant "An OperatorEntity cannot participate in a ProcurementNotice unless all mandatory ComplianceObligations linked to that notice are fulfilled.")
+    (:meaning "governor"))
+
+  (class :alb-market-entry-compliance/ComplianceObligation
+    (:extends [:kotoba/Resource])
+    (:implements [:alb-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :alb-market-entry-compliance/obligationId)
+    (:required [:alb-market-entry-compliance/obligationId :alb-market-entry-compliance/legalBasis :alb-market-entry-compliance/isMandatory :alb-market-entry-compliance/dueDate :alb-market-entry-compliance/penaltyDescription :alb-market-entry-compliance/noticeId :alb-market-entry-compliance/provisionId])
+    (:invariant "Every ComplianceObligation must be grounded by at least one StatuteProvision whose effectiveDate precedes the obligation's dueDate.")
+    (:meaning "invariant"))
+
+  (class :alb-market-entry-compliance/GovernorPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:alb-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :alb-market-entry-compliance/phaseId)
+    (:required [:alb-market-entry-compliance/phaseId :alb-market-entry-compliance/phaseName :alb-market-entry-compliance/status :alb-market-entry-compliance/startedAt :alb-market-entry-compliance/completedAt :alb-market-entry-compliance/entryId])
+    (:invariant "GovernorPhase statuses must progress monotonically (pending → active → completed) and never regress.")
+    (:meaning "invariant"))
+
+  (class :alb-market-entry-compliance/StatuteProvision
+    (:extends [:kotoba/Resource])
+    (:implements [:alb-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :alb-market-entry-compliance/provisionId)
+    (:required [:alb-market-entry-compliance/provisionId :alb-market-entry-compliance/lawNumber :alb-market-entry-compliance/articleNumber :alb-market-entry-compliance/effectiveDate :alb-market-entry-compliance/isAmended])
+    (:invariant "AuditLedgerEntry records are append-only; once recordedAt is set, no property may be modified.")
+    (:meaning "invariant"))
+
+  (class :alb-market-entry-compliance/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:alb-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :alb-market-entry-compliance/entryId)
+    (:required [:alb-market-entry-compliance/entryId :alb-market-entry-compliance/actionType :alb-market-entry-compliance/recordedAt :alb-market-entry-compliance/actorId :alb-market-entry-compliance/outcome])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit record of a compliance action or governor decision for traceability."))
+
+  (relation :alb-market-entry-compliance/operatorParticipatesInNotice
+    (:from :alb-market-entry-compliance/OperatorEntity)
+    (:to :alb-market-entry-compliance/ProcurementNotice)
+    (:foreign-key :alb-market-entry-compliance/entityId))
+
+  (relation :alb-market-entry-compliance/noticeCarriesObligation
+    (:from :alb-market-entry-compliance/ProcurementNotice)
+    (:to :alb-market-entry-compliance/ComplianceObligation)
+    (:foreign-key :alb-market-entry-compliance/noticeId))
+
+  (relation :alb-market-entry-compliance/governorPhaseTracksOperator
+    (:from :alb-market-entry-compliance/GovernorPhase)
+    (:to :alb-market-entry-compliance/OperatorEntity)
+    (:foreign-key :alb-market-entry-compliance/phaseId))
+
+  (relation :alb-market-entry-compliance/statuteProvisionGroundsObligation
+    (:from :alb-market-entry-compliance/StatuteProvision)
+    (:to :alb-market-entry-compliance/ComplianceObligation)
+    (:foreign-key :alb-market-entry-compliance/provisionId))
+
+  (relation :alb-market-entry-compliance/auditEntryRecordsGovernorPhase
+    (:from :alb-market-entry-compliance/AuditLedgerEntry)
+    (:to :alb-market-entry-compliance/GovernorPhase)
+    (:foreign-key :alb-market-entry-compliance/entryId))
+
+  (action :alb-market-entry-compliance/register-operator-entity
+    (:target :alb-market-entry-compliance/OperatorEntity)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new market-entry operator entity in the ontology with initial business details."))
+
+  (action :alb-market-entry-compliance/publish-procurement-notice
+    (:target :alb-market-entry-compliance/ProcurementNotice)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records a new procurement notice published in SEPP for tracking."))
+
+  (action :alb-market-entry-compliance/advance-governor-phase
+    (:target :alb-market-entry-compliance/GovernorPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transitions the compliance governor workflow to the next phase for an operator."))
+
+  (action :alb-market-entry-compliance/fulfill-compliance-obligation
+    (:target :alb-market-entry-compliance/ComplianceObligation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a compliance obligation as satisfied by the operator."))
+
+  (action :alb-market-entry-compliance/append-audit-ledger-entry
+    (:target :alb-market-entry-compliance/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit record to the compliance ledger."))
+
+)
